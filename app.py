@@ -23,7 +23,8 @@ def muat_model():
     model.allocate_tensors()
     ciri_latih = np.load(FOLDER_MODEL / "ciri_latih.npy").astype(np.float32)
     aturan = json.loads((FOLDER_MODEL / "aturan.json").read_text(encoding="utf-8"))
-    return model, ciri_latih, aturan, threading.Lock()
+    penjaga = np.load(FOLDER_MODEL / "penjaga.npy")          # pembeda bentik dan bukan bentik (rumput, tanaman darat, hewan, benda)
+    return model, ciri_latih, aturan, penjaga, threading.Lock()
 
 
 def baca_foto(isi):
@@ -36,7 +37,7 @@ def baca_foto(isi):
 
 def klasifikasi(rgb):
     """Mengembalikan nama kelas, atau None bila foto bukan objek bentik."""
-    model, ciri_latih, aturan, kunci = muat_model()
+    model, ciri_latih, aturan, penjaga, kunci = muat_model()
     # Prapemrosesan sama dengan saat pelatihan: resize langsung ke 224x224, piksel tetap 0-255
     x = cv2.resize(rgb, (UKURAN, UKURAN), interpolation=cv2.INTER_AREA).astype(np.float32)[None]
     with kunci:                                             # satu model dipakai bergantian oleh semua pengguna
@@ -46,10 +47,13 @@ def klasifikasi(rgb):
     probabilitas = next(k for k in keluaran if k.size == len(aturan["kelas"]))
     ciri = next(k for k in keluaran if k.size == ciri_latih.shape[1])
 
-    # Pemeriksaan 1: keyakinan model. Pemeriksaan 2: kemiripan ciri dengan foto latih terdekat
     ciri = ciri / (np.linalg.norm(ciri) + 1e-12)
+    peluang_bentik = 1 / (1 + np.exp(-(float(ciri @ penjaga[:-1]) + float(penjaga[-1]))))
     kemiripan = float(np.sort(ciri_latih @ ciri)[-aturan["jumlah_tetangga"]:].mean())
-    if probabilitas.max() < aturan["batas_keyakinan"] or kemiripan < aturan["batas_kemiripan"]:
+    dikenali = (peluang_bentik >= 0.5                                    # 1. lolos penjaga bentik
+                and probabilitas.max() >= aturan["batas_keyakinan"]      # 2. model cukup yakin
+                and kemiripan >= aturan["batas_kemiripan"])              # 3. cirinya mirip foto latih
+    if not dikenali:
         return None
     return aturan["kelas"][int(probabilitas.argmax())]
 
