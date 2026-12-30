@@ -1,0 +1,11 @@
+{
+ "kelas": [
+  "Alga",
+  "Karang",
+  "Lamun",
+  "Substrat Pasir"
+ ],
+ "batas_keyakinan": 0.6,
+ "batas_kemiripan": 0.5024881958961487,
+ "jumlah_tetangga": 5
+}
